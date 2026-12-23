@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """只读检查：两个 ComfyUI 端口和 Ollama 是否可用、有没有校对模型。不启动、不停止任何进程。"""
-import json, os, sys, urllib.request
+import argparse, json, os, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_CONFIG = os.path.join(ROOT, "config", "wai_v17_baseline.json")
 
 
 def get(url, timeout=3):
@@ -13,8 +14,11 @@ def get(url, timeout=3):
         return False, str(e)
 
 
-def main():
-    cfg = json.load(open(os.path.join(ROOT, "config", "wai_v17_baseline.json"), encoding="utf-8"))
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="只读检查 ComfyUI 和 Ollama")
+    ap.add_argument("--config", default=None, help="配置文件，默认 config/wai_v17_baseline.json")
+    a = ap.parse_args(argv)
+    cfg = json.load(open(a.config or DEFAULT_CONFIG, encoding="utf-8"))
     failed = False
     for port in cfg["ports"]:
         ok, d = get("http://%s:%d/system_stats" % (cfg["comfy_host"], port))

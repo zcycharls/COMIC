@@ -1,16 +1,48 @@
 # -*- coding: utf-8 -*-
 """CLI behavior checks for the local manga workflow. No GPU, ComfyUI, or Ollama required."""
-import json, os, struct, subprocess, sys, tempfile, threading, unittest, zlib
+import json, os, socket, struct, subprocess, sys, tempfile, threading, unittest, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 SCRIPTS = os.path.join(ROOT, "scripts")
+BASE_CONFIG = os.path.join(ROOT, "config", "wai_v17_baseline.json")
+
+
+def child_env():
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
 
 
 def run_script(name, args, cwd=None):
     cmd = [PY, os.path.join(SCRIPTS, name)] + list(args)
-    return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True)
+    return subprocess.run(
+        cmd, cwd=cwd or ROOT, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", env=child_env(),
+    )
+
+
+def closed_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def write_isolated_config(path, comfy_ports=None, ollama_port=None):
+    with open(BASE_CONFIG, encoding="utf-8") as f:
+        cfg = json.load(f)
+    ports = comfy_ports or [closed_port(), closed_port()]
+    cfg["ports"] = list(ports)
+    cfg["comfy_host"] = "127.0.0.1"
+    cfg["ollama_url"] = "http://127.0.0.1:%d" % (ollama_port or closed_port())
+    cfg["ollama_exe"] = os.path.join(os.path.dirname(path), "no-ollama")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+    return cfg
 
 
 def write_png(path):
@@ -119,16 +151,23 @@ def start_server(handler):
 
 class WorkflowTests(unittest.TestCase):
     def test_check_services_fails_when_comfy_and_ollama_are_down(self):
-        r = run_script("check_services.py", [])
+        root = tempfile.mkdtemp(prefix="comic_svc_down_")
+        cfg = os.path.join(root, "cfg.json")
+        write_isolated_config(cfg)
+        r = run_script("check_services.py", ["--config", cfg])
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("DOWN", r.stdout)
 
     def test_pipeline_only_filters_qc_as_well_as_generate(self):
+        root = tempfile.mkdtemp(prefix="comic_only_dry_")
+        cfg = os.path.join(root, "cfg.json")
+        write_isolated_config(cfg)
         r = run_script("run_pipeline.py", [
             "--jobs", "examples/jobs_sample.json",
             "--checks", "examples/checks_sample.json",
-            "--out", os.path.join(tempfile.gettempdir(), "comic_only_dry"),
+            "--out", os.path.join(root, "out"),
             "--only", "P06_03,P09_03",
+            "--config", cfg,
             "--dry-run",
         ])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -138,11 +177,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("P10_02", r.stdout.split("== 第 0 轮校对 ==")[-1])
 
     def test_local_qc_missing_images_exit_nonzero(self):
-        out = tempfile.mkdtemp(prefix="comic_qc_missing_")
+        root = tempfile.mkdtemp(prefix="comic_qc_missing_")
+        cfg = os.path.join(root, "cfg.json")
+        write_isolated_config(cfg)
+        out = os.path.join(root, "qc")
         r = run_script("local_qc.py", [
             "--checks", "examples/checks_sample.json",
-            "--images", os.path.join(tempfile.gettempdir(), "comic_no_images"),
+            "--images", os.path.join(root, "no_images"),
             "--out", out,
+            "--config", cfg,
         ])
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(os.path.exists(os.path.join(out, "qc_qwen3.6_35b.md")))
@@ -153,10 +196,17 @@ class WorkflowTests(unittest.TestCase):
         checks = os.path.join(root, "checks.json")
         with open(checks, "w", encoding="utf-8") as f:
             json.dump({"items": [{"id": "P06_03", "file": "panels/P06_03.png", "checks": ["x"]}]}, f)
+        cfg_path = os.path.join(root, "cfg.json")
+        cfg = write_isolated_config(cfg_path)
+        self.assertNotIn(11434, cfg["ports"])
+        self.assertNotIn(8188, cfg["ports"])
+        self.assertNotIn(8189, cfg["ports"])
+        self.assertNotIn(":11434", cfg["ollama_url"])
         r = run_script("local_qc.py", [
             "--checks", checks,
             "--images", os.path.join(root, "images"),
             "--out", os.path.join(root, "qc"),
+            "--config", cfg_path,
         ])
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -185,14 +235,11 @@ class WorkflowTests(unittest.TestCase):
         with open(checks, "w", encoding="utf-8") as f:
             json.dump({"items": [{"id": "A", "file": "a.png", "checks": ["x"]}]}, f)
         cfg = os.path.join(root, "cfg.json")
-        with open(os.path.join(ROOT, "config", "wai_v17_baseline.json"), encoding="utf-8") as f:
-            base = json.load(f)
-        base["ports"] = [comfy.server_address[1]]
-        base["comfy_host"] = "127.0.0.1"
-        base["ollama_url"] = "http://127.0.0.1:%d" % ollama.server_address[1]
-        base["ollama_exe"] = os.path.join(root, "no-ollama")
-        with open(cfg, "w", encoding="utf-8") as f:
-            json.dump(base, f)
+        write_isolated_config(
+            cfg,
+            comfy_ports=[comfy.server_address[1]],
+            ollama_port=ollama.server_address[1],
+        )
         r = run_script("local_qc.py", [
             "--checks", checks,
             "--images", os.path.join(root, "images"),
