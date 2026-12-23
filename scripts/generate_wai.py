@@ -51,6 +51,35 @@ def port_up(host, port, timeout=3):
         return False
 
 
+def unload_models(host, ports, min_free_ratio=0.7, timeout=30):
+    """Ask live ComfyUI processes to drop loaded models. Does not stop the processes."""
+    live = [p for p in ports if port_up(host, p)]
+    if not live:
+        return []
+    for p in live:
+        http("POST", "http://%s:%d/free" % (host, p), {"unload_models": True, "free_memory": True}, timeout=30)
+    deadline = time.time() + timeout
+    last = []
+    while time.time() < deadline:
+        last = []
+        ready = True
+        for p in live:
+            stats = json.loads(http("GET", "http://%s:%d/system_stats" % (host, p), timeout=10))
+            devices = stats.get("devices") or []
+            if not devices:
+                ready = False
+            for d in devices:
+                total = float(d.get("vram_total") or 0)
+                free = float(d.get("vram_free") or 0)
+                last.append({"port": p, "vram_free": free, "vram_total": total})
+                if total <= 0 or free < min_free_ratio * total:
+                    ready = False
+        if ready:
+            return live
+        time.sleep(0.5)
+    raise SystemExit("ComfyUI still holds VRAM after /free; refusing to load the QC model: %s" % last)
+
+
 def load_jobs(path, cfg):
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)

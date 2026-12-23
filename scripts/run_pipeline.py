@@ -40,6 +40,16 @@ def job_index(doc):
     return {j["id"]: j for j in doc["jobs"]}
 
 
+def selected_job_ids(jobs_doc, only):
+    if not only:
+        return None
+    ids = set()
+    for j in jobs_doc["jobs"]:
+        if j["id"] in only or (j.get("out_name") or "") in only:
+            ids.add(j["id"])
+    return ids
+
+
 def build_lists(results, jobs_by_id):
     redraw, review, screen_pass = [], [], []
     for r in results:
@@ -120,6 +130,9 @@ def main(argv=None):
     jobs_doc = G.load_jobs(a.jobs, cfg)
     _, check_items, _ = Q.load_checks(a.checks)
     jobs_by_id = job_index(jobs_doc)
+    only_ids = selected_job_ids(jobs_doc, only)
+    if only_ids is not None:
+        check_items = [it for it in check_items if it["id"] in only_ids or it.get("job_id", it["id"]) in only_ids]
     unlinked = [it["id"] for it in check_items if it.get("job_id", it["id"]) not in jobs_by_id]
 
     print("== 服务检查（只读）==")
@@ -138,25 +151,28 @@ def main(argv=None):
         if a.skip_qc:
             print("[dry-run] --skip-qc：跳过校对")
         else:
-            Q.run_qc(a.checks, r0, os.path.join(r0, "qc"), None, a.config, True)
+            Q.run_qc(a.checks, r0, os.path.join(r0, "qc"), None, a.config, True, True, only_ids)
         print("\n== 重画 ==")
         print("[dry-run] 自动重画最大轮数 %d（0 表示不自动重画）。重画只换种子（每轮 +%d），纯文生图，写入 roundN 新目录。" % (
             a.max_redraw_rounds, a.seed_offset))
-        print("[dry-run] 顺序：出图全部结束 -> 本地校对 -> ollama stop。不会同时占用显存。")
+        print("[dry-run] 顺序：出图全部结束 -> ComfyUI /free 卸载模型 -> 本地校对 -> ollama stop。不会同时占用显存。")
         print("[dry-run] " + Q.NOTE_NOT_FINAL)
         return 0
 
     if not a.skip_generate and not any(svc["comfy"].values()):
         raise SystemExit("两个 ComfyUI 端口都不可用，停止。")
     if not a.skip_qc and not svc["ollama"]["has_qc_model"]:
-        print("警告：Ollama 不可用或没有 %s，出图后校对会失败。" % cfg["qc_model"])
+        raise SystemExit("Ollama 不可用或没有 %s，停止。" % cfg["qc_model"])
 
     os.makedirs(a.out, exist_ok=True)
     summary = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "rounds": [], "note": Q.NOTE_NOT_FINAL}
 
     # 第 0 轮
+    qc_failed = False
     if not a.skip_generate:
-        G.generate(a.jobs, r0, ports, a.host, only, False, a.config, False)
+        gen = G.generate(a.jobs, r0, ports, a.host, only, False, a.config, False)
+        if gen.get("failed"):
+            raise SystemExit("出图失败: %s" % [x["id"] for x in gen["failed"]])
     cur_checks = a.checks
     cur_dir = r0
     cur_jobs_doc = jobs_doc
@@ -167,8 +183,11 @@ def main(argv=None):
             break
         qc_out = os.path.join(cur_dir, "qc")
         last_round = rnd == a.max_redraw_rounds
-        meta = Q.run_qc(cur_checks, cur_dir, qc_out, None, a.config, False, (not a.keep_model), None)
+        meta = Q.run_qc(cur_checks, cur_dir, qc_out, None, a.config, False, (not a.keep_model),
+                        only_ids if rnd == 0 else None)
         results = meta["results"]
+        if any(r.get("error") for r in results):
+            qc_failed = True
         redraw, review, screen_pass = build_lists(results, job_index(cur_jobs_doc))
         rp = os.path.join(cur_dir, "round%d_todo.md" % rnd)
         write_round_report(rp, rnd, redraw, review, screen_pass)
@@ -202,7 +221,9 @@ def main(argv=None):
         cp = os.path.join(nd, "checks_round%d.json" % nxt)
         with open(cp, "w", encoding="utf-8") as f:
             json.dump({"items": new_items}, f, ensure_ascii=False, indent=2)
-        G.generate(jp, nd, ports, a.host, None, False, a.config, False)
+        gen = G.generate(jp, nd, ports, a.host, None, False, a.config, False)
+        if gen.get("failed"):
+            raise SystemExit("重画出图失败: %s" % [x["id"] for x in gen["failed"]])
         cur_checks, cur_dir, cur_jobs_doc = cp, nd, new_doc
 
     summary["final_screen"] = final_state
@@ -210,7 +231,7 @@ def main(argv=None):
         json.dump(summary, f, ensure_ascii=False, indent=2)
     print("完成。汇总:", os.path.join(a.out, "pipeline_summary.json"))
     print(Q.NOTE_NOT_FINAL)
-    return 0
+    return 1 if qc_failed else 0
 
 
 if __name__ == "__main__":

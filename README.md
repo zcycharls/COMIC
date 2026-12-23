@@ -46,9 +46,11 @@
 ## 硬件和双卡顺序
 
 - Charls_AIPC：Ryzen 7 5700X，64GB 内存，两张 RTX 3080（各 20GB）。两张卡的显存不会合并。
-- 出图：两个独立 ComfyUI。**8188 = GPU 0**（这张卡也带桌面），**8189 = GPU 1**。一张卡算一张图，任务队列分给两个端口。
-- 校对：qwen3.6:35b 约 22GB，Ollama 会把它拆到两张卡上（试用时峰值 GPU0 约 12.0GB、GPU1 约 13.2GB，\`ollama ps\` 显示 100% GPU）。
-- **出图和校对不要同时占显存。** 顺序固定：先出图 → 再校对 → 校对结束 \`ollama stop qwen3.6:35b\`（只卸载，不删除模型）。总控脚本按这个顺序执行。
+- 出图：两个独立 ComfyUI。启动脚本把 **8188 绑到 CUDA 设备 0**，**8189 绑到 CUDA 设备 1**。一张卡算一张图，任务队列分给两个端口。
+- 桌面占用哪一张卡，以当时的 \`nvidia-smi\` 为准，不要写死。2026-12-23 上午这次运行里，显示器在 GPU 1。
+- 校对：qwen3.6:35b 约 22GB，Ollama 会把它拆到两张卡上。更早一次试用、ComfyUI 未叠显存时，峰值 GPU0 约 12.0GB、GPU1 约 13.2GB，\`ollama ps\` 显示 100% GPU。
+- **出图和校对不要同时占显存。** 2026-12-23 上午实测：出图结束后 ComfyUI 仍占着 WAI，大约 6.9GB 和 8.6GB；接着校对时峰值到 GPU0 18963 MiB、GPU1 19890 MiB，接近 20GB 上限。
+- 校对加载 qwen 之前，脚本会对仍在运行的 ComfyUI 发 \`POST /free\`（\`unload_models\` 和 \`free_memory\`），只卸载模型，不结束 ComfyUI 进程。然后再校对，结束后 \`ollama stop qwen3.6:35b\`（只卸载，不删除模型）。
 
 ## 安装前提
 
@@ -78,7 +80,7 @@ set CUDA_VISIBLE_DEVICES=1
 C:\Users\16627\miniconda3\envs\comfyui\python.exe -u main.py --port 8189 --listen 127.0.0.1
 ~~~
 
-检查服务（只读，不启动也不停止任何进程）：
+检查服务（只读，不启动也不停止任何进程）。端口或校对模型不可用时退出码非 0：
 
 ~~~powershell
 C:\Users\16627\miniconda3\envs\comfyui\python.exe scripts\check_services.py
@@ -100,6 +102,7 @@ manga-local-workflow/
   examples/jobs_sample.json             《三界之门》6 个任务的小样例
   examples/checks_sample.json           对应的结构检查项
   examples/checks_qc_trial_regression.json  2026-12-23 试用 9 张的检查项和人工结论（图片不随仓库分发）
+  tests/test_workflow.py                不依赖 GPU 的命令行行为检查
 ~~~
 
 运行输出写到 \`runs/<名字>/\`（已被 .gitignore 忽略）：
@@ -125,7 +128,7 @@ runs/sanjie_sample/
 ~~~
 
 - 图片写到 \`<out>/<dir>/<out_name 或 id.png>\`。已存在的输出默认跳过；要重出加 \`--overwrite\`。
-- \`--only P06_03,P09_02\` 只出指定 id 或 out_name。\`--ports 8188\` 只用一张卡。
+- \`--only P06_03,P09_02\` 只出指定 id 或 out_name。总控脚本的 \`--only\` 同时过滤出图和校对。\`--ports 8188\` 只用一张卡。
 - \`--dry-run\` 只打印计划、参数和提示词，不连接 ComfyUI，不写文件。
 
 ### 2. 本地校对
@@ -139,8 +142,11 @@ runs/sanjie_sample/
 - 输出 \`qc_qwen3.6_35b.json\`（完整原始输出、每张耗时、峰值显存、\`ollama ps\`）、\`.csv\`、\`.md\`（表格）。
 - JSON 解析失败时，报告里照原样写出原始输出，并记为「无法判断」，进人工复核。
 - checks 里写了 \`human\` 时，报告会给出与人工结论的一致率。
+- 校对开始前如果 ComfyUI 还在跑，先 \`POST /free\` 卸载出图模型，再加载 qwen。
+- 缺图或请求出错时，报告仍记「无法判断」，进程退出码非 0。
+- 不写 \`--out\` 时，报告默认写到 \`runs/qc/\`，不会写进 \`examples/qc\`。
 - 校对结束后自动卸载模型。要保留模型加 \`--keep-model\`。找不到 \`ollama\` 命令时，改用 API（\`keep_alive: 0\`）卸载。
-- 回归检查：把试用的 9 张图放到 \`examples/images/\`，运行 \`local_qc.py --checks examples\checks_qc_trial_regression.json\`，看一致率是否仍是 7/9 左右。
+- 回归检查：把试用的 9 张图放到 \`examples/images/\`，运行 \`local_qc.py --checks examples\checks_qc_trial_regression.json --images examples\images --out runs\qc_regression\`，看一致率是否仍是 7/9。提示词里已有「不要根据常识补全图里看不到的结构；看不清就说看不清。」2026-12-23 上午用打包脚本复跑，一致率仍是 7/9，两次漏判没有消失。
 
 ### 3. 总控
 
@@ -150,6 +156,7 @@ runs/sanjie_sample/
 & $PY scripts\run_pipeline.py --jobs examples\jobs_sample.json --checks examples\checks_sample.json --out runs\sanjie_sample --max-redraw-rounds 1
 ~~~
 
+- \`--only\` 同时限制出图任务和对应检查项。
 - 默认 \`--max-redraw-rounds 0\`：只出图、校对、出清单，不自动重画。
 - \`--max-redraw-rounds N\`（最大 5）：只对本地「不通过」的图换种子重画，第 N 轮种子 = 原始种子 + 1000×N（\`--seed-offset\` 可改）。重画结果写到 \`roundN/\`，不覆盖上一轮。「存疑」「无法判断」不自动重画，留给人工。
 - \`--skip-generate\` 只校对 \`<out>/round0\` 里已有的图；\`--skip-qc\` 只出图。
@@ -184,6 +191,7 @@ checks：
 - 本地模型对细小连接关系（例如车灯是否接在前叉上）和「能否旋转」这类需要推断的结构不可靠。这类检查项建议人工复核。
 - 它只看结构和逻辑，不评价画风。画风是否符合 WAI v17 基准仍需人看。
 - 角色一致性、前后连戏不在这套校对范围内。
-- 试用数据：9 张共约 216 秒，其中第一张约 195 秒（加载模型约 120 秒）。之后每张约 2 秒。
-- 本仓库在盒子上只做了语法检查、dry-run 和模拟服务测试，没有在 Charls_AIPC 上真正出图或加载大模型。
+- 更早试用：9 张共约 216 秒，其中第一张约 195 秒（加载模型约 120 秒）。之后每张约 2 秒。
+- 2026-12-23 上午在 Charls_AIPC 上用未改动的打包脚本实测：\`local_qc.py\` 筛这 9 张，退出码 0，24.4 秒，与人工一致 7/9。漏判仍是 \`02_v1_P06_03_fail\`（人工不通过，本地通过）和 \`08_v1_15_interior_doubt\`（人工存疑，本地通过）。\`generate_wai.py\` 画出 P06_03 和 P09_03，各约 22 秒，两张卡都用上了。工作流确认为 WAI v17、\`EmptyLatentImage\`、denoise 1.0、无 \`LoadImage\`。\`run_pipeline.py\` 对这两个任务完成了出图和校对，并写出文字报告。
 - 该工作流位于 https://github.com/zcycharls/COMIC。
+- 无 GPU 的检查：\`python tests/test_workflow.py\`。
