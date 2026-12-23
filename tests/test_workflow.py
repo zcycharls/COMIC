@@ -113,6 +113,7 @@ def start_server(handler):
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
+    httpd.thread = t
     return httpd
 
 
@@ -174,7 +175,9 @@ class WorkflowTests(unittest.TestCase):
         OllamaHandler.chats = []
         comfy = start_server(ComfyHandler)
         ollama = start_server(OllamaHandler)
+        self.addCleanup(comfy.server_close)
         self.addCleanup(comfy.shutdown)
+        self.addCleanup(ollama.server_close)
         self.addCleanup(ollama.shutdown)
         root = tempfile.mkdtemp(prefix="comic_free_")
         write_png(os.path.join(root, "images", "a.png"))

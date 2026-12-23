@@ -15,6 +15,7 @@ def get(url, timeout=3):
 
 def main():
     cfg = json.load(open(os.path.join(ROOT, "config", "wai_v17_baseline.json"), encoding="utf-8"))
+    failed = False
     for port in cfg["ports"]:
         ok, d = get("http://%s:%d/system_stats" % (cfg["comfy_host"], port))
         if ok:
@@ -22,16 +23,21 @@ def main():
             print("UP  ", port, "; ".join("%s vram_free=%s/%s" % (x.get("name"), x.get("vram_free"), x.get("vram_total")) for x in devs))
         else:
             print("DOWN", port, d)
+            failed = True
     ok, d = get(cfg["ollama_url"].rstrip("/") + "/api/tags")
     if ok:
         names = [m.get("name") for m in d.get("models", [])]
-        print("Ollama UP; models:", ", ".join(names) or "(none)", "| qc model %s: %s" % (cfg["qc_model"], "yes" if cfg["qc_model"] in names else "no"))
+        has_qc = cfg["qc_model"] in names
+        print("Ollama UP; models:", ", ".join(names) or "(none)", "| qc model %s: %s" % (cfg["qc_model"], "yes" if has_qc else "no"))
+        if not has_qc:
+            failed = True
     else:
         print("Ollama DOWN", d)
+        failed = True
     ok, d = get(cfg["ollama_url"].rstrip("/") + "/api/ps")
     if ok:
         print("Ollama loaded:", ", ".join("%s(%s)" % (m.get("name"), m.get("size_vram")) for m in d.get("models", [])) or "(none)")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

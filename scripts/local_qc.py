@@ -18,8 +18,12 @@ checks JSON 格式：
 """
 import argparse, base64, csv, json, os, subprocess, sys, threading, time, urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 DEFAULT_CONFIG = os.path.join(ROOT, "config", "wai_v17_baseline.json")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import generate_wai as G  # noqa: E402
 FENCE = chr(96) * 3
 VERDICTS = ("通过", "不通过", "存疑")
 SCREEN_PASS = "初筛通过"
@@ -239,9 +243,9 @@ def run_qc(checks_path, images_dir=None, out_dir=None, model=None, config=None, 
     tag = tag or model.replace(":", "_").replace("/", "_")
     doc, items, doc_dir = load_checks(checks_path)
     img_root = images_dir or doc_dir or os.path.dirname(os.path.abspath(checks_path))
-    out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(checks_path)), "qc")
+    out_dir = out_dir or os.path.join(ROOT, "runs", "qc")
     if only:
-        items = [it for it in items if it["id"] in only]
+        items = [it for it in items if it["id"] in only or it.get("job_id", it["id"]) in only]
 
     if dry_run:
         print("[dry-run] 校对：不连接 Ollama，不加载模型，不写报告")
@@ -273,6 +277,14 @@ def run_qc(checks_path, images_dir=None, out_dir=None, model=None, config=None, 
     peak = {}
     t_all = time.time()
     try:
+        if any(os.path.exists(os.path.join(img_root, it["file"])) for it in items):
+            host = cfg.get("comfy_host", "127.0.0.1")
+            ports = cfg.get("ports") or [8188, 8189]
+            freed = G.unload_models(host, ports)
+            meta["comfy_unloaded"] = freed
+            log("comfy unload:", freed or "no live ComfyUI")
+            meta["vram_after_comfy_unload"] = smi()
+            log("after comfy unload:", meta["vram_after_comfy_unload"])
         for i, it in enumerate(items):
             path = os.path.join(img_root, it["file"])
             rec = {"id": it["id"], "file": it["file"], "job_id": it.get("job_id", it["id"]), "order": i + 1,
@@ -345,7 +357,11 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     only = set(x.strip() for x in a.only.split(",") if x.strip()) or None
-    run_qc(a.checks, a.images, a.out, a.model, a.config, a.dry_run, not a.keep_model, only)
+    meta = run_qc(a.checks, a.images, a.out, a.model, a.config, a.dry_run, not a.keep_model, only)
+    if a.dry_run:
+        return 0
+    if any(r.get("error") for r in meta.get("results") or []):
+        return 1
     return 0
 
 
