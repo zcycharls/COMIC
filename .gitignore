@@ -1,0 +1,48 @@
+# 图片、PDF、压缩包
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.pdf
+*.zip
+*.7z
+
+# 模型权重
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.gguf
+models/
+
+# 运行输出与报告
+runs/
+output/
+outputs/
+qc/
+*.log
+qc_*.json
+qc_*.csv
+qc_*.md
+pipeline_summary.json
+generate_summary.json
+*_todo.md
+
+# 密钥
+.env
+.env.*
+*.pem
+*.key
+secrets*
+*token*
+*secret*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
