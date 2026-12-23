@@ -1,0 +1,65 @@
+{
+  "jobs": [
+    {
+      "id": "P06_03",
+      "dir": "panels",
+      "w": 1216,
+      "h": 832,
+      "sheet": false,
+      "prompt": "close-up, low angle, front of a classic retro motorcycle, a large round chrome headlamp, the headlamp mounted between the two thick front fork tubes on the fork bracket, the lamp attached to the front fork, headlamp on, bright light, thick front forks going down to the spoked front wheel, front fender, hard pool of light on the floor, dark parking garage, mostly dark background",
+      "seed": 2202056,
+      "out_name": "P06_03.png"
+    },
+    {
+      "id": "P09_02",
+      "dir": "panels",
+      "w": 1216,
+      "h": 832,
+      "sheet": false,
+      "prompt": "from behind, 1boy, old man, elderly, grey hair, white hair, wrinkled face, long coat, riding a retro motorcycle at speed, leaning slightly, motion blur on the road, boots on the footrests, legs tucked up, no kickstand, dense utilitarian high-rise buildings on both sides, cars on the street",
+      "seed": 2203062,
+      "out_name": "P09_02.png"
+    },
+    {
+      "id": "P09_03",
+      "dir": "panels",
+      "w": 1216,
+      "h": 832,
+      "sheet": false,
+      "prompt": "looking up, low angle, from the sidewalk, street level, scenery, utilitarian high-rise building facades towering above, windows in rows, many matte black box-shaped units of different sizes mounted on the outside walls under and beside the windows, black boxes with vents and pipes sticking out of the walls, street lamps and cars at the bottom edge, daytime, no humans",
+      "seed": 2202071,
+      "out_name": "P09_03.png"
+    },
+    {
+      "id": "P10_02",
+      "dir": "panels",
+      "w": 1536,
+      "h": 640,
+      "sheet": false,
+      "prompt": "low angle, motorcade, four identical science fiction ground vehicle, an extremely long, low, flattened streamlined vehicle, length about four times its height, smooth glossy opaque black shell, blunt rounded ends, no windshield, no hood, front passenger cabin at the left, a small flattened dome bubble cockpit rising from the middle of the roof, the highest point of the vehicle, rear passenger cabin at the right, front and rear passenger cabins symmetric and much larger than the small middle cockpit, two disc wheels close together at the left end, two disc wheels close together at the right end, one large black spherical ball wheel exactly in the center under the body, upper half of the ball hidden inside the body, lower half of the sphere resting on the ground, curved door seams following the body curve, dark tinted windows, vehicles parked in a row, receding perspective, beside a memorial building made of stacked horizontal cylinder rings, wide stairs, 1boy, old man, elderly, grey hair, white hair, side parted hair, wrinkled face, long coat, overcoat, standing beside the vehicles looking at them",
+      "seed": 2201073,
+      "out_name": "P10_02.png"
+    },
+    {
+      "id": "14_pullman_cm8_interior_layout",
+      "dir": "designs",
+      "w": 1216,
+      "h": 1024,
+      "sheet": true,
+      "prompt": "technical diagram, blueprint style, clean lineart, flat orthographic drawing, no perspective, vehicle layout sheet, two drawings stacked vertically, upper drawing: longitudinal cutaway side elevation of a very long low streamlined vehicle divided into three compartments by vertical partitions, large front passenger cabin with seats on the left, small middle driver cabin under a shallow dome on the roof with one driver seat and a joystick lever, large rear passenger cabin with seats on the right, front and rear cabins symmetric, two wheels at left end, two wheels at right end, one spherical wheel in the center below, lower drawing: top-down plan view, bird's eye view from directly above, of the same elongated vehicle outline with rounded ends, four seats arranged in the front cabin, one single driver seat in the small middle cabin with circular rotation arrows around it, four seats arranged in the rear cabin, a standing old man at the far left for scale, plain white background",
+      "seed": 2201019,
+      "out_name": "14_pullman_cm8_interior_layout.png"
+    },
+    {
+      "id": "15_pullman_cm8_interior_design",
+      "dir": "designs",
+      "w": 896,
+      "h": 1152,
+      "sheet": true,
+      "prompt": "interior design sheet, two interior views stacked vertically, no humans, upper view: luxury passenger cabin interior of a vehicle, view from behind looking forward, four white leather armchairs arranged two by two facing each other, dark tinted windows on curved side walls, curved ceiling, a dark partition at the front, lower view: small round driver cockpit interior seen from behind the driver seat, a single swivel driver seat on a circular rotating platform in the center, a steering wheel on the dashboard directly in front of the seat, a fighter-style joystick lever on the right side of the seat, dark curved bubble canopy window above and around the dashboard, clean lineart",
+      "seed": 2201031,
+      "out_name": "15_pullman_cm8_interior_design.png"
+    }
+  ],
+  "_note": "style/neg/neg_sheet 省略时使用 config/wai_v17_baseline.json 的 WAI v17 基准。提示词取自《三界之门》baseline v2 任务。"
+}

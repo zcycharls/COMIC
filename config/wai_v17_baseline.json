@@ -1,0 +1,20 @@
+{
+  "ckpt": "waiIllustriousSDXL_v170.safetensors",
+  "style": "masterpiece, best quality, very aesthetic, monochrome, greyscale, manga, seinen, comic, ink, screentone, halftone, hatching, high contrast, traditional media, paper texture, ",
+  "neg": "color, colored, colourful, chromatic aberration, spot color, red, blue, green, yellow, pink, purple, orange, sepia, photorealistic, realistic, 3d, photo, photo \\(medium\\), text, speech bubble, english text, chinese text, letters, signature, watermark, logo, lowres, bad anatomy, bad hands, extra digits, blurry, border, comic panel border, white margin",
+  "neg_sheet": "color, colored, colourful, spot color, red, blue, green, yellow, pink, purple, orange, sepia, photorealistic, realistic, 3d, photo, text, speech bubble, english text, chinese text, letters, signature, watermark, logo, lowres, bad anatomy, bad hands, blurry",
+  "steps": 28,
+  "cfg_scale": 6.0,
+  "sampler_name": "euler_ancestral",
+  "scheduler": "normal",
+  "denoise": 1.0,
+  "clip_skip": -2,
+  "ports": [
+    8188,
+    8189
+  ],
+  "comfy_host": "127.0.0.1",
+  "ollama_url": "http://127.0.0.1:11434",
+  "qc_model": "qwen3.6:35b",
+  "ollama_exe": "C:\\Users\\16627\\AppData\\Local\\Programs\\Ollama\\ollama.exe"
+}
